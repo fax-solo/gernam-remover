@@ -13,27 +13,35 @@ Your real program is usually still there, just hidden with a `g` in front of its
 
 ## How to use it
 
-You need Windows 10 or 11. There is nothing to install.
+You need Windows 10 or 11. Nothing is installed, and there is no `.exe` that the virus could infect.
 
-1. Click **Code > Download ZIP** on this page and extract it.
-2. Keep `GernamRemover.bat` and `GernamRemover.ps1` in the same folder.
-3. Double-click `GernamRemover.bat` and accept the administrator prompt.
-4. Choose an option:
+1. Open **PowerShell** (press Start, type `powershell`, press Enter).
+2. Paste this line and press Enter:
 
-| Option | What it does |
+```powershell
+irm https://raw.githubusercontent.com/fax-solo/gernam-remover/main/run.ps1 | iex
+```
+
+3. Accept the administrator prompt. The window opens.
+
+The command downloads the tool to `GernamRemover` in your user folder and opens it. Use the same command every time; it also gets the newest version. You can read [run.ps1](run.ps1) first to see exactly what it does.
+
+**Without the command:** click **Code > Download ZIP**, extract it and double-click `GernamRemover.bat`.
+
+| Button | What it does |
 |---|---|
-| **1** Scan only | Shows what it finds. Changes nothing. **Start here.** |
-| **2** Scan and clean | Stops the virus, backs up the originals, quarantines infected files, restores the originals and scans again. Asks before each step. |
-| **3** Restore from a backup zip | Puts programs back from a backup, without the `g`. |
-| **4** Back up | Puts all the hidden `g*.exe` originals into one zip. Changes nothing else. |
+| **Scan** | Shows what it finds. Changes nothing. **Start here.** |
+| **Back up originals** | Puts all the hidden `g*.exe` originals into one zip. Changes nothing else. |
+| **Clean and restore** | Stops the virus, backs up the originals, quarantines infected files, restores the originals and scans again. Asks before each step. |
+| **Restore from backup** | Puts programs back from a backup zip, without the `g`. |
+| **Stop** | Stops a scan or backup safely. |
 
-When it asks what to scan, press Enter for all drives (including USB drives), or type a folder such as `D:\Games`.
-
+Use **Where to look** to choose all drives (including USB drives), one drive or one folder.
 ### Recommended order
 
-1. **Scan** (1) and read the list.
-2. **Back up** (4), if possible to another drive.
-3. **Clean** (2). Say no to deleting the hidden `g` copies until you have checked that your programs work.
+1. **Scan** and read the list.
+2. **Back up originals**, if possible to another drive.
+3. **Clean and restore**. Say no to deleting the hidden `g` copies until you have checked that your programs work.
 4. Run a full scan with your antivirus, and scan every USB drive you used.
 
 ## What the results mean
@@ -61,6 +69,8 @@ Everything goes in `GernamRemover-Data`, next to the tool:
 
 ## Command line
 
+For advanced use, from the folder with the scripts. `-Mode Menu` shows a text menu instead of the window.
+
 ```powershell
 .\GernamRemover.bat -Mode Scan -Path D:\Games
 .\GernamRemover.bat -Mode Backup -BackupTo G:\
@@ -87,15 +97,6 @@ Exit codes: `0` nothing left to do, `1` something was found or left out, `2` an 
 - It was tested on harmless dummy files that imitate the virus, not on a live virus sample.
 - It only looks for Grenam. It does not replace an antivirus.
 - If the hidden `g` original was deleted and you have no backup, the program has to be installed again.
-
-## Old scripts
-
-These are the first version of the tool, kept for reference. Use `GernamRemover.bat` instead.
-
-- `code (3).bat` makes a backup zip. **Warning:** it deletes an existing `G_exes_backup.zip` in the current folder before it makes the new one.
-- `.exe extractor Gernam.bat` restores from that zip. It can report a file as restored even when the copy failed.
-
-The new tool can read the old backup zips.
 
 ## More about the virus
 

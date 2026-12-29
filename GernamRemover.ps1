@@ -37,7 +37,7 @@ param(
     [switch]$AssumeYes,                   # No questions. Only acts on confirmed infections.
     [switch]$IncludeLikely,               # With -AssumeYes: also clean "likely" infections.
     [switch]$RemoveLeftovers,             # With -AssumeYes: also delete the verified hidden g-copies.
-    [switch]$LoadOnly                     # Load the functions and stop (used for testing).
+    [switch]$LoadOnly                     # Load the functions and stop (used by the window).
 )
 
 Set-StrictMode -Version 2
@@ -537,8 +537,8 @@ function Remove-Leftovers($Items) {
     Say "Removed $count hidden copies, $(Format-Size $freed) freed." 'Green'
 }
 
-function Invoke-Clean([string[]]$Roots) {
-    $scan = Invoke-Scan $Roots
+function Invoke-Clean([string[]]$Roots, $Scan) {
+    if (-not $Scan) { $Scan = Invoke-Scan $Roots }
     Show-Scan $scan
 
     $restore = @(); $quarantine = @(); $startup = @()
@@ -719,11 +719,12 @@ function Invoke-ZipRestore([string]$ZipPath) {
 
 # ---------------------------------------------------------------- start
 
-if ($LoadOnly) { return }
-
 $script:IsAdmin = (New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Failed = $false
 $script:Remaining = $false
+
+if ($LoadOnly) { return }
+
 Write-Host ''
 Write-Host '  Gernam (Grenam) Remover' -ForegroundColor Cyan
 Write-Host ''
