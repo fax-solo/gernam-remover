@@ -1,0 +1,7 @@
+# Backups, quarantined virus files and reports must never be uploaded
+GernamRemover-Data/
+*.zip
+*.rar
+*.7z
+*.exe
+*.infected
