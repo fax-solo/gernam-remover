@@ -18,117 +18,177 @@ if (-not $DataDir) { $DataDir = Join-Path $PSScriptRoot 'GernamRemover-Data' }
 
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Gernam Remover" Width="1040" Height="720" MinWidth="820" MinHeight="560" WindowStartupLocation="CenterScreen"
-        Background="#F4F6F8" FontFamily="Segoe UI" FontSize="14" Foreground="#1D2733">
+        Title="Gernam Remover" Width="1160" Height="760" MinWidth="960" MinHeight="640" WindowStartupLocation="CenterScreen"
+        Background="#F3F5F8" FontFamily="Segoe UI" FontSize="14" Foreground="#17212E" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
+    <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="2" StrokeThickness="2" Stroke="#6CB2F5" RadiusX="6" RadiusY="6"/></ControlTemplate></Setter.Value></Setter></Style>
+
     <Style TargetType="Button">
-      <Setter Property="Padding" Value="18,9"/><Setter Property="Margin" Value="0,0,8,0"/>
-      <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#1D2733"/>
-      <Setter Property="BorderBrush" Value="#C5CED8"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="16,9"/><Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#17212E"/>
+      <Setter Property="BorderBrush" Value="#CBD3DD"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}">
+          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#0F5FA8"/><Setter TargetName="b" Property="BorderThickness" Value="2"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#2F7DC9"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.75"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value></Setter>
     </Style>
+
+    <!-- A step in the side panel. Content = title, ToolTip = explanation, CommandParameter = number, Tag = '', 'next' or 'done'. -->
+    <Style x:Key="Step" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="b" Background="Transparent" CornerRadius="8" Padding="12,11">
+            <DockPanel>
+              <Border x:Name="c" Width="30" Height="30" CornerRadius="15" Background="#2A3B50" Margin="0,0,13,0" VerticalAlignment="Top">
+                <TextBlock x:Name="n" Text="{Binding CommandParameter, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#DCE5EF" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <StackPanel>
+                <TextBlock Text="{TemplateBinding Content}" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
+                <TextBlock Text="{TemplateBinding ToolTip}" Foreground="#A9B8C9" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#22344A"/></Trigger>
+            <Trigger Property="Tag" Value="next"><Setter TargetName="b" Property="Background" Value="#24476B"/><Setter TargetName="c" Property="Background" Value="#3C94E8"/><Setter TargetName="n" Property="Foreground" Value="#0B1826"/></Trigger>
+            <Trigger Property="Tag" Value="done"><Setter TargetName="c" Property="Background" Value="#3FB56C"/><Setter TargetName="n" Property="Foreground" Value="#0B1826"/><Setter TargetName="n" Property="Text" Value="&#xE73E;"/><Setter TargetName="n" Property="FontFamily" Value="Segoe MDL2 Assets"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.5"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Tile" TargetType="Border">
+      <Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="16,11"/><Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="BorderBrush" Value="#E0E6ED"/><Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style x:Key="Big" TargetType="TextBlock"><Setter Property="FontSize" Value="25"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Text" Value="-"/></Style>
+    <Style x:Key="Small" TargetType="TextBlock"><Setter Property="Foreground" Value="#566373"/><Setter Property="FontSize" Value="13"/></Style>
+
+    <Style TargetType="ComboBox">
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid>
+            <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+              <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="b" Background="White" BorderBrush="#CBD3DD" BorderThickness="1" CornerRadius="6"><TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" Foreground="#566373"/></Border>
+                <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#2F7DC9"/></Trigger></ControlTemplate.Triggers>
+              </ControlTemplate></ToggleButton.Template>
+            </ToggleButton>
+            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" IsHitTestVisible="False" Margin="13,0,34,0" VerticalAlignment="Center"/>
+            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+              <Border Background="White" BorderBrush="#CBD3DD" BorderThickness="1" CornerRadius="6" Padding="4" Margin="0,3,0,0" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Cut" TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+    <Style TargetType="ComboBoxItem"><Setter Property="Padding" Value="9,7"/></Style>
   </Window.Resources>
-  <Grid Margin="22,18">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-      <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
 
-    <DockPanel Grid.Row="0" Margin="0,0,0,14">
-      <Button x:Name="Admin" DockPanel.Dock="Right" Margin="0" Content="Restart as administrator" ToolTip="Needed to check protected folders and other users"/>
-      <StackPanel>
-        <TextBlock Text="Gernam Remover" FontSize="24" FontWeight="SemiBold"/>
-        <TextBlock Text="Finds the Grenam .exe virus and brings your original programs back" Foreground="#566373"/>
-      </StackPanel>
-    </DockPanel>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="290"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-    <DockPanel Grid.Row="1" Margin="0,0,0,12">
-      <TextBlock Text="Where to look" VerticalAlignment="Center" Margin="0,0,12,0"/>
-      <Button x:Name="Browse" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Choose folder..."/>
-      <ComboBox x:Name="Where" Padding="10,8" VerticalContentAlignment="Center" AutomationProperties.Name="Where to look"/>
-    </DockPanel>
-
-    <DockPanel Grid.Row="2" Margin="0,0,0,14">
-      <Button x:Name="Stop" DockPanel.Dock="Right" Margin="0" Content="Stop" IsEnabled="False"/>
-      <StackPanel Orientation="Horizontal">
-        <Button x:Name="Scan" Content="Scan" Background="#0F5FA8" BorderBrush="#0F5FA8" Foreground="White" FontWeight="SemiBold" ToolTip="Only looks. Changes nothing."/>
-        <Button x:Name="Backup" Content="Back up originals" ToolTip="Puts all the hidden g*.exe originals into one zip. Changes nothing else."/>
-        <Button x:Name="Clean" Content="Clean and restore" ToolTip="Backs up, quarantines the virus and brings the originals back. Asks before each step."/>
-        <Button x:Name="Restore" Content="Restore from backup..." ToolTip="Puts programs back from a backup zip."/>
-      </StackPanel>
-    </DockPanel>
-
-    <Border x:Name="Banner" Grid.Row="3" Background="White" BorderBrush="#D5DCE4" BorderThickness="1" CornerRadius="6" Padding="16,12" Margin="0,0,0,12">
-      <StackPanel>
-        <TextBlock x:Name="Status" Text="Ready. Start with a scan; it changes nothing." FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-        <TextBlock x:Name="Detail" Foreground="#566373" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-        <ProgressBar x:Name="Bar" Height="5" Margin="0,10,0,0" IsIndeterminate="True" Visibility="Collapsed" BorderThickness="0" Foreground="#0F5FA8" Background="#E3E8EE"/>
-      </StackPanel>
+    <Border Background="#152232">
+      <DockPanel Margin="14,22,14,16" LastChildFill="False">
+        <StackPanel DockPanel.Dock="Top" Margin="12,0,0,22">
+          <TextBlock Text="Gernam Remover" FontSize="22" FontWeight="SemiBold" Foreground="White"/>
+          <TextBlock Text="Removes the .exe virus and brings your programs back" Foreground="#A9B8C9" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <Button x:Name="Scan" Style="{StaticResource Step}" CommandParameter="1" Tag="next" Content="Scan" ToolTip="Looks for the virus. Changes nothing."/>
+          <Button x:Name="Backup" Style="{StaticResource Step}" CommandParameter="2" Tag="" Content="Back up originals" ToolTip="Saves your real programs in one zip."/>
+          <Button x:Name="Remove" Style="{StaticResource Step}" CommandParameter="3" Tag="" Content="Remove infected" ToolTip="Moves all infected files to quarantine."/>
+          <Button x:Name="Restore" Style="{StaticResource Step}" CommandParameter="4" Tag="" Content="Restore from backup" ToolTip="Puts your programs back once the virus is gone."/>
+        </StackPanel>
+        <Button x:Name="Clean" DockPanel.Dock="Top" Content="Do all 4 steps" Margin="0,12,0,0" Padding="16,11" FontWeight="SemiBold" Background="#3C94E8" BorderBrush="#3C94E8" Foreground="#0B1826" ToolTip="Runs the four steps in this order. Asks before changing anything."/>
+        <Button x:Name="Open" DockPanel.Dock="Bottom" Content="Open backups and reports" Background="#152232" BorderBrush="#3A4D64" Foreground="#DCE5EF"/>
+        <Button x:Name="Admin" DockPanel.Dock="Bottom" Content="Restart as administrator" Margin="0,0,0,8" Background="#152232" BorderBrush="#3A4D64" Foreground="#DCE5EF" ToolTip="Needed to check protected folders and other users"/>
+      </DockPanel>
     </Border>
 
-    <DataGrid x:Name="Results" Grid.Row="4" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-              HorizontalGridLinesBrush="#E6EBF0" Background="White" BorderBrush="#D5DCE4" RowHeight="32" SelectionUnit="FullRow" AutomationProperties.Name="Results">
-      <DataGrid.RowStyle>
-        <Style TargetType="DataGridRow">
-          <Setter Property="ToolTip" Value="{Binding Full}"/>
-          <Style.Triggers>
-            <DataTrigger Binding="{Binding Level}" Value="bad"><Setter Property="Background" Value="#FDE9E7"/></DataTrigger>
-            <DataTrigger Binding="{Binding Level}" Value="warn"><Setter Property="Background" Value="#FFF5DC"/></DataTrigger>
-          </Style.Triggers>
-        </Style>
-      </DataGrid.RowStyle>
-      <DataGrid.CellStyle>
-        <Style TargetType="DataGridCell">
-          <Setter Property="BorderThickness" Value="0"/>
-          <Setter Property="Template"><Setter.Value>
-            <ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="8,0"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate>
-          </Setter.Value></Setter>
-        </Style>
-      </DataGrid.CellStyle>
-      <DataGrid.ColumnHeaderStyle>
-        <Style TargetType="DataGridColumnHeader"><Setter Property="Padding" Value="8,8"/><Setter Property="Background" Value="#EDF1F5"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-      </DataGrid.ColumnHeaderStyle>
-      <DataGrid.Columns>
-        <DataGridTextColumn Header="Result" Binding="{Binding Label}" Width="155"/>
-        <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="180"/>
-        <DataGridTextColumn Header="Size" Binding="{Binding Size}" SortMemberPath="Bytes" Width="80"/>
-        <DataGridTextColumn Header="What it means" Binding="{Binding Reason}" Width="2*"/>
-        <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="*"/>
-      </DataGrid.Columns>
-    </DataGrid>
+    <Grid Grid.Column="1" Margin="24,22,24,16">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
-    <Expander x:Name="LogBox" Grid.Row="5" Header="Details" Margin="0,12,0,0">
-      <TextBox x:Name="Log" Height="150" Margin="0,8,0,0" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="White" BorderBrush="#D5DCE4" AutomationProperties.Name="Details log"/>
-    </Expander>
+      <DockPanel Margin="0,0,0,14" Height="40">
+        <TextBlock Text="Where to look" VerticalAlignment="Center" Margin="0,0,12,0" FontWeight="SemiBold"/>
+        <Button x:Name="Browse" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Choose folder..."/>
+        <ComboBox x:Name="Where" AutomationProperties.Name="Where to look"/>
+      </DockPanel>
 
-    <DockPanel Grid.Row="6" Margin="0,12,0,0">
-      <Button x:Name="Open" DockPanel.Dock="Right" Margin="0" Content="Open backups and reports"/>
-      <TextBlock Text="Infected files are moved to quarantine, never deleted." Foreground="#566373" VerticalAlignment="Center"/>
-    </DockPanel>
+      <Border x:Name="Banner" Grid.Row="1" Background="White" CornerRadius="8" Padding="18,14" Margin="0,0,0,14" MinHeight="58">
+        <DockPanel>
+          <Button x:Name="Stop" DockPanel.Dock="Right" Content="Stop" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="Status" Text="Ready. Start with step 1; it changes nothing." FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="Detail" Foreground="#566373" FontSize="13" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+            <ProgressBar x:Name="Bar" Height="5" Margin="0,10,0,0" IsIndeterminate="True" Visibility="Collapsed" BorderThickness="0" Foreground="#2F7DC9" Background="#E3E8EE"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <UniformGrid Grid.Row="2" Rows="1" Margin="0,0,-10,14">
+        <Border Style="{StaticResource Tile}"><StackPanel><TextBlock x:Name="N1" Style="{StaticResource Big}" Foreground="#B3261E"/><TextBlock Text="Infected" Style="{StaticResource Small}"/></StackPanel></Border>
+        <Border Style="{StaticResource Tile}"><StackPanel><TextBlock x:Name="N2" Style="{StaticResource Big}" Foreground="#8A5A00"/><TextBlock Text="Programs missing" Style="{StaticResource Small}"/></StackPanel></Border>
+        <Border Style="{StaticResource Tile}"><StackPanel><TextBlock x:Name="N3" Style="{StaticResource Big}"/><TextBlock Text="For you to check" Style="{StaticResource Small}"/></StackPanel></Border>
+        <Border Style="{StaticResource Tile}"><StackPanel><TextBlock x:Name="N4" Style="{StaticResource Big}"/><TextBlock Text="Leftover copies" Style="{StaticResource Small}"/></StackPanel></Border>
+      </UniformGrid>
+
+      <Border Grid.Row="3" Background="White" CornerRadius="8" BorderBrush="#E0E6ED" BorderThickness="1" Padding="4">
+        <Grid>
+          <DataGrid x:Name="Results" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF0F4"
+                    Background="White" RowBackground="White" BorderThickness="0" RowHeight="38" SelectionUnit="FullRow" CanUserResizeRows="False" AutomationProperties.Name="Results">
+            <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Full}"/>
+              <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F5F8FB"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E4F0FC"/></Trigger></Style.Triggers></Style></DataGrid.RowStyle>
+            <DataGrid.CellStyle><Style TargetType="DataGridCell"><Setter Property="Foreground" Value="#17212E"/><Setter Property="Template"><Setter.Value>
+              <ControlTemplate TargetType="DataGridCell"><Border Background="Transparent" Padding="8,0"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style></DataGrid.CellStyle>
+            <DataGrid.ColumnHeaderStyle><Style TargetType="DataGridColumnHeader"><Setter Property="Padding" Value="8,9"/><Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#566373"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="BorderBrush" Value="#E0E6ED"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style></DataGrid.ColumnHeaderStyle>
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="Result" Width="165" SortMemberPath="Order"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+                <Border x:Name="p" CornerRadius="11" Padding="10,2,10,3" HorizontalAlignment="Left" Background="#E9EDF2"><TextBlock x:Name="t" Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold" Foreground="#3B4856"/></Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding Level}" Value="bad"><Setter TargetName="p" Property="Background" Value="#FBDDDA"/><Setter TargetName="t" Property="Foreground" Value="#8F1D16"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Level}" Value="warn"><Setter TargetName="p" Property="Background" Value="#FFECC2"/><Setter TargetName="t" Property="Foreground" Value="#6B4600"/></DataTrigger>
+                </DataTemplate.Triggers></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+              <DataGridTextColumn Header="Program" Binding="{Binding Name}" ElementStyle="{StaticResource Cut}" Width="170"/>
+              <DataGridTextColumn Header="Size" Binding="{Binding Size}" SortMemberPath="Bytes" Width="80"/>
+              <DataGridTextColumn Header="What it means" Binding="{Binding Reason}" ElementStyle="{StaticResource Cut}" Width="2*"/>
+              <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" ElementStyle="{StaticResource Cut}" Width="*"/>
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock x:Name="Empty" Text="Results appear here after a scan." Foreground="#566373" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
+      </Border>
+
+      <Expander x:Name="LogBox" Grid.Row="4" Header="Details" Margin="0,12,0,0">
+        <TextBox x:Name="Log" Height="150" Margin="0,8,0,0" Padding="8" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Background="White" BorderBrush="#E0E6ED" AutomationProperties.Name="Details log"/>
+      </Expander>
+    </Grid>
   </Grid>
 </Window>
 '@
 
 $window = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($n in 'Admin', 'Where', 'Browse', 'Scan', 'Backup', 'Clean', 'Restore', 'Stop', 'Banner', 'Status', 'Detail', 'Bar', 'Results', 'LogBox', 'Log', 'Open') { $ui[$n] = $window.FindName($n) }
+foreach ($n in 'Admin', 'Where', 'Browse', 'Scan', 'Backup', 'Remove', 'Clean', 'Restore', 'Stop', 'Banner', 'Status', 'Detail', 'Bar', 'Results', 'LogBox', 'Log', 'Open', 'Empty', 'N1', 'N2', 'N3', 'N4') { $ui[$n] = $window.FindName($n) }
 
 # ---------------------------------------------------------------- worker: runs the engine in the background
 
 $sync = [hashtable]::Synchronized(@{
         Queue = [Collections.Queue]::Synchronized((New-Object Collections.Queue)); Progress = ''; Percent = -1
-        Findings = $null; Question = $null; Answer = $null; Cancel = $false; Done = $false; Job = $null; Result = $null; Scan = $null
+        Findings = $null; Question = $null; Answer = $null; Cancel = $false; Done = $false; Job = $null; Result = $null; Scan = $null; Backup = ''
     })
 $space = [RunspaceFactory]::CreateRunspace()
 $space.ApartmentState = 'STA'; $space.ThreadOptions = 'ReuseThread'; $space.Open()
@@ -167,11 +227,13 @@ $work = {
         switch ($job.Mode) {
             'Scan' { $sync.Scan = Invoke-Scan $job.Roots; Show-Scan $sync.Scan }
             'Clean' { $old = $sync.Scan; $sync.Scan = $null; Invoke-Clean $job.Roots $old }
-            'Backup' { $BackupTo = $job.Target; Invoke-Backup $job.Roots }
+            'Remove' { $old = $sync.Scan; $sync.Scan = $null; Invoke-Clean $job.Roots $old -RemoveOnly }
+            'Backup' { $BackupTo = $job.Target; Invoke-Backup $job.Roots $sync.Scan }
             'Restore' { $RestoreTo = $job.Target; Invoke-ZipRestore $job.Zip }
         }
     } catch { $message = $_.Exception.Message; $script:Failed = $true; Say "ERROR: $message" }
     try { Export-VirusHashes; Save-Report $job.Mode } catch { Say "The report could not be saved: $($_.Exception.Message)" }
+    if ($script:LastBackup) { $sync.Backup = $script:LastBackup.Path }
     $sync.Result = @{ Mode = $job.Mode; Failed = $script:Failed; Remaining = $script:Remaining; Error = $message; Log = @($script:Log) }
     $sync.Done = $true
 }
@@ -193,11 +255,27 @@ function Format-Bytes([long]$b) { if ($b -ge 1GB) { '{0:N2} GB' -f ($b / 1GB) } 
 
 function Set-Status([string]$Text, [string]$Level) {
     $ui.Status.Text = $Text
-    $c = @{ good = @('#E6F4EA', '#1B6B35'); bad = @('#FDE9E7', '#A32318'); warn = @('#FFF5DC', '#7A5200'); info = @('#FFFFFF', '#1D2733') }[$Level]
+    $c = @{ good = @('#E6F4EA', '#1B6B35'); bad = @('#FDE9E7', '#A32318'); warn = @('#FFF5DC', '#7A5200'); info = @('#FFFFFF', '#17212E') }[$Level]
     $ui.Banner.Background = $brush.ConvertFromString($c[0]); $ui.Status.Foreground = $brush.ConvertFromString($c[1])
 }
 
+function Clear-Results([string]$Text) {
+    $ui.Results.ItemsSource = $null; $ui.Empty.Text = $Text; $ui.Empty.Visibility = 'Visible'
+    foreach ($n in 'N1', 'N2', 'N3', 'N4') { $ui[$n].Text = '-' }
+}
+
+# Marks steps in the side panel: a tick for finished ones, a highlight for the next one.
+function Set-Steps([string[]]$Done, [string]$Next, [switch]$Reset) {
+    foreach ($n in 'Scan', 'Backup', 'Remove', 'Restore') {
+        if ($Done -contains $n) { $ui[$n].Tag = 'done' }
+        elseif ($Reset -or $ui[$n].Tag -eq 'next') { $ui[$n].Tag = '' }
+        if ($Next -eq $n) { $ui[$n].Tag = 'next' }
+    }
+}
+
 function Show-Findings($Scan) {
+    $ui.N1.Text = [string]((Get-Count $Scan 'Infected', 'VirusFile', 'Likely', 'LikelyVirusFile') + @($Scan.Startup).Count)
+    $ui.N2.Text = [string](Get-Count $Scan 'Orphan'); $ui.N3.Text = [string](Get-Count $Scan 'Review'); $ui.N4.Text = [string](Get-Count $Scan 'Leftover')
     $rows = @(foreach ($f in $Scan.Files) {
             $l = $labels[$f.Kind]; $bytes = if ($f.Size) { $f.Size } else { $f.OriginalSize }
             [pscustomobject]@{ Label = $l[0]; Level = $l[1]; Order = $l[2]; Name = [IO.Path]::GetFileName($f.File); Folder = [IO.Path]::GetDirectoryName($f.File); Bytes = $bytes; Size = (Format-Bytes $bytes); Reason = $f.Reason; Full = "$($f.File)`n$($f.Reason)" }
@@ -206,6 +284,7 @@ function Show-Findings($Scan) {
             [pscustomobject]@{ Label = $labels.Startup[0]; Level = 'bad'; Order = 2; Name = $s.Name; Folder = $s.Location; Bytes = 0; Size = ''; Reason = "Starts the virus: $($s.Data)"; Full = $s.Location }
         })
     $ui.Results.ItemsSource = @($rows | Sort-Object Order, Folder, Name)
+    $ui.Empty.Text = 'Nothing found.'; $ui.Empty.Visibility = if ($rows.Count) { 'Collapsed' } else { 'Visible' }
 }
 
 function Get-Count($Scan, [string[]]$Kinds) { @($Scan.Files | Where-Object { $Kinds -contains $_.Kind }).Count }
@@ -214,19 +293,34 @@ function Show-Result($R) {
     $s = $sync.Findings
     if ($R.Error -match 'Stopped by you' -or ($R.Log -match 'Stopped by you')) { Set-Status 'Stopped. No programs were changed after you pressed Stop.' 'warn'; return }
     if ($R.Error) { Set-Status "Something went wrong: $($R.Error)" 'bad'; $ui.LogBox.IsExpanded = $true; return }
+    if ($R.Log -match 'RESTORE ON HOLD') { Set-Status 'The virus is still active, so nothing was restored. Restart the PC, then scan and remove again.' 'bad'; $ui.LogBox.IsExpanded = $true; return }
     switch ($R.Mode) {
+        'Remove' {
+            $line = @($R.Log -match '^Removed: \d+')[-1]
+            if ($line) { Clear-Results 'Infected files are in quarantine. Restore your programs with step 4.' }
+            if (-not $line) { Set-Status 'Nothing was removed.' 'warn' }
+            elseif ($R.Failed) { Set-Status "Finished with problems. $line" 'bad'; $ui.LogBox.IsExpanded = $true }
+            else { Set-Status "$line. The virus did not come back. Next: step 4, Restore from backup." 'good'; Set-Steps 'Backup', 'Remove' 'Restore' }
+        }
         'Scan' {
             $bad = (Get-Count $s 'Infected', 'VirusFile') + @($s.Startup).Count; $likely = Get-Count $s 'Likely', 'LikelyVirusFile'
             $hidden = Get-Count $s 'Orphan'; $left = Get-Count $s 'Leftover'
+            if (-not $R.Failed) { Set-Steps 'Scan' $(if ($bad + $likely + $hidden) { 'Backup' }) -Reset }
             if ($R.Failed) { Set-Status 'Some places could not be scanned. See the details below.' 'bad'; $ui.LogBox.IsExpanded = $true }
-            elseif ($bad) { Set-Status "Virus found: $bad infected items$(if ($likely) { ", and $likely that look infected" }). Choose Clean and restore." 'bad' }
-            elseif ($likely) { Set-Status "$likely programs look infected. Check the list, then choose Clean and restore." 'warn' }
-            elseif ($hidden) { Set-Status "No active virus found, but $hidden programs are still hidden. Clean and restore brings them back." 'warn' }
+            elseif ($bad) { Set-Status "Virus found: $bad infected items$(if ($likely) { ", and $likely that look infected" }). Go on with step 2, or choose Do all 4 steps." 'bad' }
+            elseif ($likely) { Set-Status "$likely programs look infected. Check the list, then go on with step 2." 'warn' }
+            elseif ($hidden) { Set-Status "No active virus found, but $hidden programs are still hidden. Steps 2 and 4 bring them back." 'warn' }
             elseif ($left) { Set-Status "No virus found. $left hidden copies are left over and only use space." 'good' }
             else { Set-Status 'No virus found in the places that were scanned.' 'good' }
         }
         'Backup' {
-            if ($R.Log -match 'Backup made and checked') { Set-Status "Backup made and checked.$(if ($R.Remaining) { ' Some items need your attention; see the details.' })" 'good' }
+            if ($R.Log -match 'Backup made and checked') {
+                $infected = (Get-Count $s 'Infected', 'VirusFile', 'Likely', 'LikelyVirusFile') + @($s.Startup).Count
+                if ($infected) { $tip = ' Next: step 3, Remove infected.'; Set-Steps 'Backup' 'Remove' }
+                elseif (Get-Count $s 'Orphan') { $tip = ' Next: step 4, Restore from backup.'; Set-Steps 'Backup' 'Restore' }
+                else { $tip = ''; Set-Steps 'Backup' '' }
+                Set-Status "Backup made and checked.$tip$(if ($R.Remaining) { ' Some items need your attention; see the details.' })" 'good'
+            }
             elseif ($R.Log -match 'nothing to back up') { Set-Status 'No hidden originals were found, so there is nothing to back up.' 'info' }
             else { Set-Status 'No backup was made.' 'warn' }
             if ($R.Remaining) { $ui.LogBox.IsExpanded = $true }
@@ -236,7 +330,10 @@ function Show-Result($R) {
             if ($R.Failed) { Set-Status "Finished with problems. $line" 'bad'; $ui.LogBox.IsExpanded = $true }
             elseif ($R.Remaining -and -not $line) { Set-Status 'Nothing was cleaned, because you answered No.' 'warn' }
             elseif ($R.Remaining) { Set-Status "Finished. $line   Items you did not choose are still there." 'warn' }
-            elseif ($line) { Set-Status "Finished. $line" 'good' }
+            elseif ($line) {
+                Set-Status "Finished. $line" 'good'
+                if ($R.Mode -eq 'Clean') { Set-Steps 'Scan', 'Backup', 'Remove', 'Restore' '' } else { Set-Steps 'Restore' 'Scan' }
+            }
             else { Set-Status 'Finished. Nothing had to be restored.' 'good' }
         }
     }
@@ -244,8 +341,8 @@ function Show-Result($R) {
 
 function Set-Busy([bool]$On) {
     $script:Busy = $On
-    foreach ($n in 'Scan', 'Backup', 'Clean', 'Restore', 'Browse', 'Where', 'Admin') { $ui[$n].IsEnabled = -not $On }
-    $ui.Stop.IsEnabled = $On
+    foreach ($n in 'Scan', 'Backup', 'Remove', 'Clean', 'Restore', 'Browse', 'Where', 'Admin') { $ui[$n].IsEnabled = -not $On }
+    $ui.Stop.IsEnabled = $On; $ui.Stop.Visibility = if ($On) { 'Visible' } else { 'Collapsed' }
     $vis = if ($On) { 'Visible' } else { 'Collapsed' }
     $ui.Bar.Visibility = $vis; $ui.Detail.Visibility = $vis; $ui.Detail.Text = ''
 }
@@ -261,15 +358,15 @@ function Start-Work([string]$Mode, [string]$Target, [string]$Zip) {
         $roots = @(Get-Roots)
         foreach ($r in $roots) { if (-not [IO.Directory]::Exists($r)) { Set-Status "Folder not found: $r" 'bad'; return } }
     }
-    # Clean may use the scan already on screen if it is recent and for the same place.
+    # The next steps may use the scan already on screen if it is recent and for the same place.
     $key = $roots -join '|'
-    if ($Mode -ne 'Clean' -or $key -ne $script:ScanKey -or ((Get-Date) - $script:ScanTime).TotalMinutes -gt 10) { $sync.Scan = $null }
+    if ('Clean', 'Remove', 'Backup' -notcontains $Mode -or $key -ne $script:ScanKey -or ((Get-Date) - $script:ScanTime).TotalMinutes -gt 10) { $sync.Scan = $null }
     $sync.Job = @{ Mode = $Mode; Roots = $roots; Target = $Target; Zip = $Zip }
     $sync.Cancel = $false; $sync.Done = $false; $sync.Result = $null
-    if ($Mode -ne 'Clean' -or -not $sync.Scan) { $sync.Findings = $null; $ui.Results.ItemsSource = $null }
+    if (-not $sync.Scan) { $sync.Findings = $null; Clear-Results 'Working...' }
     $ui.Log.Clear(); Set-Busy $true
-    Set-Status @{ Scan = 'Scanning. Nothing is changed.'; Clean = 'Cleaning. You will be asked before each step.'; Backup = 'Making a backup. Your programs are not changed.'; Restore = 'Restoring from the backup.' }[$Mode] 'info'
-    $script:ScanKey = if ($Mode -eq 'Scan') { $key } else { '' }
+    Set-Status @{ Scan = 'Scanning. Nothing is changed.'; Clean = 'Doing all steps. You will be asked before anything is changed.'; Remove = 'Removing infected files. You will be asked first.'; Backup = 'Making a backup. Your programs are not changed.'; Restore = 'Restoring from the backup.' }[$Mode] 'info'
+    if ($Mode -eq 'Scan') { $script:ScanKey = $key } elseif ($Mode -ne 'Backup') { $script:ScanKey = '' }
     $shell.Commands.Clear(); $shell.Streams.ClearStreams(); [void]$shell.AddScript($work)
     $script:Handle = $shell.BeginInvoke()
 }
@@ -307,13 +404,14 @@ $timer.Add_Tick({
         }
         if ($script:Busy -and ($sync.Done -or ($script:Handle -and $script:Handle.IsCompleted)) -and -not $sync.Queue.Count) {
             try { [void]$shell.EndInvoke($script:Handle) } catch { if (-not $sync.Result) { $sync.Result = @{ Mode = $sync.Job.Mode; Failed = $true; Remaining = $false; Error = $_.Exception.Message; Log = @() } } }
-            Set-Busy $false; $script:ScanTime = Get-Date
+            Set-Busy $false; if ($sync.Result.Mode -eq 'Scan') { $script:ScanTime = Get-Date }
             Show-Result $sync.Result
         }
     })
 
 $ui.Scan.Add_Click({ Start-Work 'Scan' })
 $ui.Clean.Add_Click({ Start-Work 'Clean' })
+$ui.Remove.Add_Click({ Start-Work 'Remove' })
 $ui.Backup.Add_Click({
         $dir = Join-Path $DataDir 'Backups'; [void][IO.Directory]::CreateDirectory($dir)
         $to = Select-Folder 'Where should the backup zip be saved? Another drive is safest.' $dir
@@ -323,6 +421,7 @@ $ui.Restore.Add_Click({
         $d = New-Object Microsoft.Win32.OpenFileDialog
         $d.Title = 'Choose a backup zip'; $d.Filter = 'Backup zip (*.zip)|*.zip'
         $dir = Join-Path $DataDir 'Backups'; if (Test-Path -LiteralPath $dir) { $d.InitialDirectory = $dir }
+        if ($sync.Backup -and (Test-Path -LiteralPath $sync.Backup)) { $d.InitialDirectory = Split-Path $sync.Backup; $d.FileName = Split-Path $sync.Backup -Leaf }
         if (-not $d.ShowDialog($window)) { return }
         $a = [Windows.MessageBox]::Show($window, "Put the programs back in their original folders?`n`nYes: original folders`nNo: choose a separate folder", 'Gernam Remover', 'YesNoCancel', 'Question')
         if ($a -eq 'Yes') { Start-Work 'Restore' '' $d.FileName }

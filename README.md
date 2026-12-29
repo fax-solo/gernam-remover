@@ -28,22 +28,22 @@ The command downloads the tool to `GernamRemover` in your user folder and opens 
 
 **Without the command:** click **Code > Download ZIP**, extract it and double-click `GernamRemover.bat`.
 
-| Button | What it does |
+### The four steps
+
+| Step | What it does |
 |---|---|
-| **Scan** | Shows what it finds. Changes nothing. **Start here.** |
-| **Back up originals** | Puts all the hidden `g*.exe` originals into one zip. Changes nothing else. |
-| **Clean and restore** | Stops the virus, backs up the originals, quarantines infected files, restores the originals and scans again. Asks before each step. |
-| **Restore from backup** | Puts programs back from a backup zip, without the `g`. |
-| **Stop** | Stops a scan or backup safely. |
+| **1 Scan** | Shows what it finds. Changes nothing. |
+| **2 Back up originals** | Puts all the hidden `g*.exe` originals into one zip. Changes nothing else. |
+| **3 Remove infected** | Stops the virus and moves **all** infected files to quarantine. Then waits and checks that the virus does not come back. |
+| **4 Restore from backup** | Puts the programs back, without the `g`. |
 
-Use **Where to look** to choose all drives (including USB drives), one drive or one folder.
-### Recommended order
+**Do all 4 steps** runs them in this order and asks before it changes anything.
 
-1. **Scan** and read the list.
-2. **Back up originals**, if possible to another drive.
-3. **Clean and restore**. Say no to deleting the hidden `g` copies until you have checked that your programs work.
-4. Run a full scan with your antivirus, and scan every USB drive you used.
+The order matters: nothing is restored until every infected file is gone. If the virus is still active, the tool stops and restores nothing, because the programs would only be infected again. In that case restart the PC (Safe Mode is best) and start again with step 1.
 
+Use **Where to look** to choose all drives (including USB drives), one drive or one folder. If you can, save the backup on another drive.
+
+At the end, the tool can delete the hidden `g` copies to free space. Say no until you have checked that your programs work. Also run a full scan with your antivirus, and scan every USB drive you used.
 ## What the results mean
 
 | Result | Meaning |
@@ -69,11 +69,12 @@ Everything goes in `GernamRemover-Data`, next to the tool:
 
 ## Command line
 
-For advanced use, from the folder with the scripts. `-Mode Menu` shows a text menu instead of the window.
+For advanced use, from the folder with the scripts. `-Mode Menu` shows a text menu instead of the window. `-Mode Clean` does all four steps.
 
 ```powershell
 .\GernamRemover.bat -Mode Scan -Path D:\Games
 .\GernamRemover.bat -Mode Backup -BackupTo G:\
+.\GernamRemover.bat -Mode Remove -Path D:\Games
 .\GernamRemover.bat -Mode Clean -Path D:\Games
 .\GernamRemover.bat -Mode Restore -Zip "D:\my backup.zip"
 .\GernamRemover.bat -Mode Restore -Zip "D:\my backup.zip" -RestoreTo D:\Restored

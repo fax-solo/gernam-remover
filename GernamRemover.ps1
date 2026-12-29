@@ -6,8 +6,11 @@
   Grenam renames  game.exe  to  ggame.exe , hides it, and puts a copy of itself in place as  game.exe .
 
   Scan     Read-only. Lists what was found and saves a report.
-  Clean    Scan, stop the virus, back up the originals, quarantine the infected files,
-           restore the originals, verify them by SHA-256, scan again, save a report.
+  Clean    All steps, one full stage at a time: scan, stop the virus, back up all originals,
+           remove ALL infected files, check that the virus does not come back, and only then
+           restore all originals from the backup. Ends with a second scan.
+  Remove   Only the removal: back up the originals (if not done yet) and quarantine all
+           infected files. Restore the programs afterwards with Restore.
   Backup   Puts all the hidden g*.exe originals into one zip. Changes nothing else.
   Restore  Puts programs back from a backup zip (also reads the old G_exes_backup.zip).
 
@@ -25,7 +28,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Menu', 'Scan', 'Clean', 'Restore', 'Backup')] [string]$Mode = 'Menu',
+    [ValidateSet('Menu', 'Scan', 'Clean', 'Restore', 'Backup', 'Remove')] [string]$Mode = 'Menu',
     [string[]]$Path,                      # Folders or drives. Default: every fixed and removable drive.
     [string]$Zip,                         # Backup zip for -Mode Restore.
     [string]$BackupTo,                    # Folder for the zip of -Mode Backup. Default: Backups in the data folder.
@@ -152,20 +155,26 @@ function Join-DrivePath([string]$Root, [string]$File) {
 }
 
 # Copies through a temporary file, so a broken copy never ends up under the real name.
-function Copy-Verified([string]$From, [string]$To, [string]$Hash, [scriptblock]$BeforeSwap) {
+# $From is a file path or an entry of a backup zip. The target must not exist.
+function Copy-Verified($From, [string]$To, [string]$Hash) {
     $tmp = "$To.restoring"
     try {
-        [IO.File]::Copy((Get-LongPath $From), (Get-LongPath $tmp), $true)
+        if ($From -is [IO.Compression.ZipArchiveEntry]) {
+            $in = $From.Open()
+            try {
+                $out = New-Object IO.FileStream((Get-LongPath $tmp), [IO.FileMode]::Create)
+                try { $in.CopyTo($out, 1MB) } finally { $out.Dispose() }
+            } finally { $in.Dispose() }
+            [IO.File]::SetLastWriteTime((Get-LongPath $tmp), $From.LastWriteTime.DateTime)
+        } else { [IO.File]::Copy((Get-LongPath $From), (Get-LongPath $tmp), $true) }
         Clear-Attributes $tmp
         if ((Get-Sha $tmp) -ne $Hash) { throw 'the copy does not match the original' }
-        if ($BeforeSwap) { [void](& $BeforeSwap) }
         [IO.File]::Move((Get-LongPath $tmp), (Get-LongPath $To))
     } finally {
         if ([IO.File]::Exists((Get-LongPath $tmp))) { [IO.File]::Delete((Get-LongPath $tmp)) }
     }
     if ((Get-Sha $To) -ne $Hash) { throw 'the restored file changed right after it was written; the virus may still be running' }
 }
-
 function Move-ToQuarantine([string]$File, [string]$Reason) {
     $root = Join-Path (Join-Path $DataDir 'Quarantine') $script:Stamp
     $dest = (Join-DrivePath $root $File) + '.infected'
@@ -439,19 +448,63 @@ function Show-Scan($Scan) {
 
 # ---------------------------------------------------------------- clean
 
-function Stop-RunningFrom([string[]]$Files) {
-    $set = @{}; foreach ($f in $Files) { $set[$f] = 1 }
+# Processes that run from an infected file, or from any unsigned file of the same size as the virus.
+function Get-VirusProcess($Items) {
+    $paths = @{}; $sizes = @{}
+    foreach ($s in $script:VirusSizes) { $sizes[[long]$s] = 1 }
+    foreach ($i in $Items) { $paths[$i.File] = 1; if ($i.Size) { $sizes[[long]$i.Size] = 1 } }
+    $unsigned = @{}
     foreach ($p in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
-        if ($p.ExecutablePath -and $set.ContainsKey($p.ExecutablePath)) {
-            try {
-                $proc = Get-Process -Id $p.ProcessId -ErrorAction Stop
-                $proc.Kill(); [void]$proc.WaitForExit(5000)
-                Say "  Stopped: $($p.ExecutablePath) (process $($p.ProcessId))"
-            } catch { Say "  Could not stop $($p.ExecutablePath): $($_.Exception.Message)" 'Yellow' }
+        $exe = $p.ExecutablePath
+        if (-not $exe) { continue }
+        if ($paths.ContainsKey($exe)) { $p; continue }
+        if (-not $unsigned.ContainsKey($exe)) {
+            $unsigned[$exe] = $false
+            try { $unsigned[$exe] = ($sizes.ContainsKey((New-Object IO.FileInfo (Get-LongPath $exe)).Length) -and -not (Test-Signed $exe)) } catch { }
         }
+        if ($unsigned[$exe]) { $p }
     }
 }
 
+function Stop-Virus($Items) {
+    foreach ($p in @(Get-VirusProcess $Items)) {
+        try {
+            $proc = Get-Process -Id $p.ProcessId -ErrorAction Stop
+            $proc.Kill(); [void]$proc.WaitForExit(5000)
+            Say "  Stopped: $($p.ExecutablePath) (process $($p.ProcessId))"
+        } catch { Say "  Could not stop $($p.ExecutablePath): $($_.Exception.Message)" 'Yellow' }
+    }
+}
+
+# Moves every infected file away. Nothing is restored until this has finished for all of them.
+function Remove-Infected($Items) {
+    foreach ($i in $Items) {
+        try {
+            if ((New-Object IO.FileInfo (Get-LongPath $i.File)).Length -ne $i.Size) { throw 'the file changed after the scan; scan again' }
+            Move-ToQuarantine $i.File $i.Reason
+            if ([IO.File]::Exists((Get-LongPath $i.File))) { throw 'the file came back or is in use' }
+            $i.Result = 'removed'
+            Say "  Removed: $($i.File)" 'Green'
+        } catch { $i.Result = 'failed'; Say "  FAILED to remove: $($i.File) - $($_.Exception.Message)" 'Red' }
+    }
+}
+
+# Waits a moment, then makes sure that no virus process runs and no removed file has come back.
+function Test-VirusGone($Items) {
+    $removed = @($Items | Where-Object { $_.Result -eq 'removed' })
+    if ($removed.Count) { Say; Say 'Checking that the virus does not come back...' 'Cyan'; Start-Sleep -Seconds 4 }
+    $gone = $true
+    foreach ($p in @(Get-VirusProcess $Items)) { Say "  Still running: $($p.ExecutablePath)" 'Red'; $gone = $false }
+    foreach ($i in $removed) {
+        if ([IO.File]::Exists((Get-LongPath $i.File))) { Say "  Came back: $($i.File)" 'Red'; $i.Result = 'failed'; $gone = $false }
+    }
+    if ($gone) { return $true }
+    Say
+    Say 'RESTORE ON HOLD: the virus is still active, so no program was restored; it would only be infected again.' 'Red'
+    Say 'Your originals are safe. Restart the PC (Safe Mode is best), then scan and remove again.' 'Yellow'
+    $script:Failed = $true
+    return $false
+}
 function New-Backup($Items, [string]$Dir = (Join-Path $DataDir 'Backups'), [string]$Name = 'Originals') {
     [void][IO.Directory]::CreateDirectory($dir)
     $need = [long]($Items | Measure-Object OriginalSize -Sum).Sum
@@ -469,7 +522,7 @@ function New-Backup($Items, [string]$Dir = (Join-Path $DataDir 'Backups'), [stri
             foreach ($i in $Items) {
                 $n++
                 Write-Progress -Activity 'Backing up originals' -Status "$n of $($Items.Count)" -CurrentOperation $i.Original -PercentComplete (100 * $n / $Items.Count)
-                $entry = $zipFile.CreateEntry((Join-DrivePath 'x' $i.Original).Substring(2).Replace('\', '/'), 'Fastest')
+                $entry = $zipFile.CreateEntry((Get-EntryName $i.Original), 'Fastest')
                 $time = [IO.File]::GetLastWriteTime((Get-LongPath $i.Original))
                 if ($time.Year -ge 1980 -and $time.Year -le 2107) { $entry.LastWriteTime = $time }
                 $in = New-Object IO.FileStream((Get-LongPath $i.Original), [IO.FileMode]::Open, [IO.FileAccess]::Read, ([IO.FileShare]'ReadWrite,Delete'))
@@ -495,6 +548,8 @@ function New-Backup($Items, [string]$Dir = (Join-Path $DataDir 'Backups'), [stri
         Write-Progress -Activity 'Checking the backup' -Completed
         if ([IO.File]::Exists($part)) { [IO.File]::Delete($part) }
     }
+    $hashes = @{}; foreach ($r in $rows) { $hashes[$r.Entry] = $r.SHA256 }
+    $script:LastBackup = @{ Path = $final; Hashes = $hashes }
     Say "Backup made and checked: $final" 'Green'
 }
 
@@ -510,20 +565,25 @@ function Remove-StartupEntry($E) {
     } catch { $E.Result = 'failed'; Say "  FAILED startup entry $($E.Name): $($_.Exception.Message)" 'Red' }
 }
 
-function Restore-Original($I) {
-    try {
-        $hash = Get-Sha $I.Original
-        $exists = [IO.File]::Exists((Get-LongPath $I.File))
-        if ($I.Kind -eq 'Orphan' -and $exists) { throw 'a file with this name appeared after the scan; scan again' }
-        if ($exists -and (New-Object IO.FileInfo (Get-LongPath $I.File)).Length -ne $I.Size) { throw 'the file changed after the scan; scan again' }
-        $swap = $null
-        if ($exists) { $swap = { Move-ToQuarantine $I.File $I.Reason } }
-        Copy-Verified $I.Original $I.File $hash $swap
-        $I.Result = 'restored'
-        Say "  Restored: $($I.File)" 'Green'
-    } catch { $I.Result = 'failed'; Say "  FAILED: $($I.File) - $($_.Exception.Message)" 'Red' }
-}
+function Get-EntryName([string]$File) { return (Join-DrivePath 'x' $File).Substring(2).Replace('\', '/') }
 
+function Restore-Originals($Items) {
+    $zipFile = $null
+    if (-not $NoBackup) { $zipFile = [IO.Compression.ZipFile]::OpenRead($script:LastBackup.Path) }
+    try {
+        foreach ($i in $Items) {
+            try {
+                if ([IO.File]::Exists((Get-LongPath $i.File))) { throw 'a file with this name appeared after the scan; scan again' }
+                if ($zipFile) {
+                    $name = Get-EntryName $i.Original
+                    Copy-Verified $zipFile.GetEntry($name) $i.File $script:LastBackup.Hashes[$name]
+                } else { Copy-Verified $i.Original $i.File (Get-Sha $i.Original) }
+                $i.Result = 'restored'
+                Say "  Restored: $($i.File)" 'Green'
+            } catch { $i.Result = 'failed'; Say "  FAILED: $($i.File) - $($_.Exception.Message)" 'Red' }
+        }
+    } finally { if ($zipFile) { $zipFile.Dispose() } }
+}
 function Remove-Leftovers($Items) {
     $freed = 0L; $count = 0
     foreach ($i in $Items) {
@@ -537,57 +597,77 @@ function Remove-Leftovers($Items) {
     Say "Removed $count hidden copies, $(Format-Size $freed) freed." 'Green'
 }
 
-function Invoke-Clean([string[]]$Roots, $Scan) {
+function Invoke-Clean([string[]]$Roots, $Scan, [switch]$RemoveOnly) {
     if (-not $Scan) { $Scan = Invoke-Scan $Roots }
-    Show-Scan $scan
+    Show-Scan $Scan
 
-    $restore = @(); $quarantine = @(); $startup = @()
-    $sure = @(Select-Kind $scan 'Infected'); $virus = @(Select-Kind $scan 'VirusFile')
-    if ($sure.Count + $virus.Count + $scan.Startup.Count) {
-        if (Ask "Clean the $($sure.Count) confirmed infected programs, $($virus.Count) virus files and $($scan.Startup.Count) startup entries?" $true) {
-            $restore += $sure; $quarantine += $virus; $startup = $scan.Startup
+    # ----- questions first, so the work itself runs without waiting
+    $infected = @(); $startup = @(); $orphans = @()
+    $sure = @(Select-Kind $Scan 'Infected'); $virus = @(Select-Kind $Scan 'VirusFile')
+    if ($sure.Count + $virus.Count + $Scan.Startup.Count) {
+        if (Ask "Clean the $($sure.Count) confirmed infected programs, $($virus.Count) virus files and $($Scan.Startup.Count) startup entries?" $true) {
+            $infected += $sure + $virus; $startup = @($Scan.Startup)
         }
     }
-    $likely = @(Select-Kind $scan 'Likely', 'LikelyVirusFile')
-    if ($likely.Count -and (Ask "Also clean the $($likely.Count) LIKELY infections listed above? They go to quarantine, so this can be undone." ([bool]$IncludeLikely))) {
-        $restore += @($likely | Where-Object { $_.Kind -eq 'Likely' }); $quarantine += @($likely | Where-Object { $_.Kind -eq 'LikelyVirusFile' })
-    }
-    $orphans = @(Select-Kind $scan 'Orphan')
-    if ($orphans.Count -and (Ask "Bring back the $($orphans.Count) hidden originals whose infected file is already gone?" $true)) { $restore += $orphans }
+    $likely = @(Select-Kind $Scan 'Likely', 'LikelyVirusFile')
+    if ($likely.Count -and (Ask "Also clean the $($likely.Count) LIKELY infections listed above? They go to quarantine, so this can be undone." ([bool]$IncludeLikely))) { $infected += $likely }
+    $hidden = @(Select-Kind $Scan 'Orphan')
+    if (-not $RemoveOnly -and $hidden.Count -and (Ask "Bring back the $($hidden.Count) hidden originals whose infected file is already gone?" $true)) { $orphans = $hidden }
 
-    $skipped = @(Select-Kind $scan 'Infected', 'VirusFile', 'Likely', 'LikelyVirusFile', 'Orphan').Count + $scan.Startup.Count - $restore.Count - $quarantine.Count - $startup.Count
+    $all = @($infected) + @($orphans)
+    $skipped = $sure.Count + $virus.Count + $likely.Count + $Scan.Startup.Count - $infected.Count - $startup.Count
+    if (-not $RemoveOnly) { $skipped += $hidden.Count - $orphans.Count }
     if ($skipped) { $script:Remaining = $true }
+    if ($RemoveOnly -and -not ($all.Count + $startup.Count)) { Say 'Nothing was removed.'; return }
 
-    if ($restore.Count + $quarantine.Count + $startup.Count) {
+    if ($all.Count + $startup.Count) {
         Say; Say 'Stopping the virus if it is running...' 'Cyan'
-        $bad = @($restore | Where-Object { $_.Kind -ne 'Orphan' } | ForEach-Object { $_.File }) + @($quarantine | ForEach-Object { $_.File })
-        Stop-RunningFrom $bad
-        if ($restore.Count -and -not $NoBackup) {
-            try { New-Backup $restore }
+        Stop-Virus $infected
+
+        # ----- stage 1: back up every original
+        $save = @($all | Where-Object { $_.Original })
+        if ($RemoveOnly) { $save += $hidden }
+        $missing = @($save | Where-Object { -not $script:LastBackup -or -not [IO.File]::Exists($script:LastBackup.Path) -or
+                $script:LastBackup.Hashes[(Get-EntryName $_.Original)] -ne (Get-Sha $_.Original) })
+        if ($missing.Count -and -not $NoBackup) {
+            Say; Say 'STAGE 1: backing up the originals' 'Cyan'
+            try { New-Backup $save }
             catch { Say "BACKUP FAILED: $($_.Exception.Message). No programs were changed." 'Red'; $script:Failed = $true; return }
         }
-        Say; Say 'Cleaning...' 'Cyan'
-        foreach ($e in $startup) { Remove-StartupEntry $e }
-        foreach ($q in $quarantine) {
-            try { Move-ToQuarantine $q.File $q.Reason; $q.Result = 'quarantined'; Say "  Quarantined: $($q.File)" 'Green' }
-            catch { $q.Result = 'failed'; Say "  FAILED: $($q.File) - $($_.Exception.Message)" 'Red' }
-        }
-        foreach ($i in $restore) { Restore-Original $i }
 
-        $all = @($restore) + @($quarantine) + @($startup)
-        $failedItems = @($all | Where-Object { $_.Result -eq 'failed' })
+        # ----- stage 2: remove everything infected
+        Say; Say 'STAGE 2: removing all infected files' 'Cyan'
+        foreach ($e in $startup) { Remove-StartupEntry $e }
+        Stop-Virus $infected
+        Remove-Infected $infected
+        $gone = Test-VirusGone $infected
+
+        # ----- stage 3: only now restore
+        if ($gone -and -not $RemoveOnly) {
+            $back = @($all | Where-Object { $_.Original -and ($_.Kind -eq 'Orphan' -or $_.Result -eq 'removed') })
+            if ($back.Count) { Say; Say 'STAGE 3: restoring all originals from the backup' 'Cyan'; Restore-Originals $back }
+        }
+
+        $failedItems = @(@($all) + @($startup) | Where-Object { $_.Result -eq 'failed' })
+        $removed = @($infected | Where-Object { 'removed', 'restored' -contains $_.Result }).Count
         Say
-        Say "Restored: $(@($all | Where-Object { $_.Result -eq 'restored' }).Count)   Quarantined virus files: $(@($all | Where-Object { $_.Result -eq 'quarantined' }).Count)   Failed: $($failedItems.Count)"
-        if ($failedItems.Count) { $script:Failed = $true; Say 'Restart the PC and run Clean again for the failed files.' 'Yellow' }
+        if ($RemoveOnly) { Say "Removed: $removed   Failed: $($failedItems.Count)" }
+        else { Say "Restored: $(@($all | Where-Object { $_.Result -eq 'restored' }).Count)   Quarantined virus files: $removed   Failed: $($failedItems.Count)" }
+        if ($failedItems.Count) { $script:Failed = $true; Say 'Restart the PC and run this again for the failed files.' 'Yellow' }
+        if ($RemoveOnly -and $gone) {
+            Say 'Next step: restore your programs from the backup.' 'Cyan'
+            if ($script:LastBackup) { Say "Backup: $($script:LastBackup.Path)" }
+        }
+        if (-not $gone -or $RemoveOnly) { return }
     }
 
-    $left = @(Select-Kind $scan 'Leftover') + @($restore | Where-Object { $_.Result -eq 'restored' })
+    $left = @(Select-Kind $Scan 'Leftover') + @($all | Where-Object { $_.Result -eq 'restored' })
     if ($left.Count) {
         $size = [long]($left | Measure-Object OriginalSize -Sum).Sum
         if (Ask "Permanently delete the $($left.Count) hidden g-copies ($(Format-Size $size))? Each one is compared with the restored program first." ([bool]$RemoveLeftovers)) { Remove-Leftovers $left }
     }
 
-    if ($restore.Count + $quarantine.Count + $startup.Count) {
+    if ($all.Count + $startup.Count) {
         Say; Say 'Scanning again to verify...' 'Cyan'
         $again = Invoke-Scan $Roots
         $bad = @(Select-Kind $again 'Infected', 'VirusFile', 'Likely', 'LikelyVirusFile', 'Orphan')
@@ -600,11 +680,10 @@ function Invoke-Clean([string[]]$Roots, $Scan) {
         Say 'Tip: also run a full scan with your antivirus, and scan every USB drive you used.'
     }
 }
-
 # ---------------------------------------------------------------- backup only
 
-function Invoke-Backup([string[]]$Roots) {
-    $scan = Invoke-Scan $Roots
+function Invoke-Backup([string[]]$Roots, $Scan) {
+    if (-not $Scan) { $Scan = Invoke-Scan $Roots }
     Say; Say $script:ScanStats
     foreach ($r in $script:Unreadable) { Say "NOT SCANNED, the folder could not be read: $r" 'Red' }
     if ($script:Denied) { Say "$($script:Denied) folders could not be opened, so originals inside them are not in the backup." 'Yellow'; $script:Remaining = $true }
@@ -621,7 +700,7 @@ function Invoke-Backup([string[]]$Roots) {
         if ([IO.File]::Exists((Get-LongPath $o))) { $left += New-Finding 'Review' $v.File $o 0 0 '' }
     }
     $bad = @(Select-Kind $scan 'Infected', 'VirusFile', 'Likely', 'LikelyVirusFile').Count + $scan.Startup.Count
-    if ($bad) { Say; Say "WARNING: $bad infected files or startup entries were found. This option only makes a backup; choose Scan and clean to remove them." 'Red'; $script:Remaining = $true }
+    if ($bad) { Say; Say "WARNING: $bad infected files or startup entries were found. This option only makes a backup; remove the infected files next." 'Red'; $script:Remaining = $true }
     if ($left.Count) {
         $script:Remaining = $true
         Say; Say "NOT INCLUDED (unreadable, damaged, the virus itself, or not clearly an original): $($left.Count)" 'Yellow'
@@ -698,18 +777,33 @@ function Invoke-ZipRestore([string]$ZipPath) {
         $diff = @($plan | Where-Object { $_.State -eq 'Different' })
         if ($diff.Count -and (Ask "Also replace the $($diff.Count) DIFFERENT files with the backup version? The current ones go to quarantine." $false)) { $go += $diff }
 
-        if ($go.Count) { Stop-RunningFrom @($go | ForEach-Object { $_.Target }) }
+        # First take away every file that is in the way, make sure the virus is gone, then write.
+        $old = @(foreach ($i in $go) {
+                if ([IO.File]::Exists((Get-LongPath $i.Target))) {
+                    New-Finding $(if ($i.State -eq 'Infected') { 'Infected' } else { 'Replaced' }) $i.Target '' (New-Object IO.FileInfo (Get-LongPath $i.Target)).Length 0 'Replaced by the backup version'
+                }
+            })
+        $virus = @($old | Where-Object { $_.Kind -eq 'Infected' })
+        $ready = $true
+        if ($go.Count -and -not $RestoreTo) {
+            if (-not $SkipSystem) {
+                foreach ($d in @(Get-DropFindings @(Get-ProfileDirs))) { Say "  The virus is still on this PC: $($d.File)" 'Red'; $ready = $false }
+                if (-not $ready) { Say 'RESTORE ON HOLD: remove the infected files first, then restore.' 'Red'; $script:Failed = $true }
+            }
+            if ($ready) { Stop-Virus $virus }
+        }
+        if ($ready -and $old.Count) { Say; Say 'Removing the files that will be replaced...' 'Cyan'; Remove-Infected $old }
+        if ($ready -and $go.Count -and -not $RestoreTo) { $ready = Test-VirusGone $virus }
+        if (-not $ready) { $go = @() }
         foreach ($i in $go) {
             try {
+                if ([IO.File]::Exists((Get-LongPath $i.Target))) { throw 'the old file is still there' }
                 [void][IO.Directory]::CreateDirectory((Get-LongPath $i.Folder))
-                $swap = $null
-                if ([IO.File]::Exists((Get-LongPath $i.Target))) { $swap = { Move-ToQuarantine $i.Target 'Replaced by the backup version' } }
-                Copy-Verified $i.Temp $i.Target $i.Hash $swap
+                Copy-Verified $i.Temp $i.Target $i.Hash
                 [IO.File]::SetLastWriteTime((Get-LongPath $i.Target), $i.Time)
                 $done++; Say "  Restored: $($i.Target)" 'Green'
             } catch { $bad++; Say "  FAILED: $($i.Target) - $($_.Exception.Message)" 'Red' }
-        }
-    } finally {
+        }    } finally {
         $zipFile.Dispose()
         if ([IO.Directory]::Exists($work)) { [IO.Directory]::Delete($work, $true) }
     }
@@ -722,6 +816,7 @@ function Invoke-ZipRestore([string]$ZipPath) {
 $script:IsAdmin = (New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $script:Failed = $false
 $script:Remaining = $false
+$script:LastBackup = $null      # the zip made in this session: Path, Hashes (by entry name)
 
 if ($LoadOnly) { return }
 
@@ -732,15 +827,16 @@ if (-not $script:IsAdmin) { Write-Host '  Not running as administrator: some fol
 
 $interactive = ($Mode -eq 'Menu')
 if ($interactive) {
-    Write-Host '  1  Scan only (changes nothing)'
-    Write-Host '  2  Scan and clean'
-    Write-Host '  3  Restore programs from a backup zip'
-    Write-Host '  4  Back up all hidden g*.exe originals into a zip (changes nothing else)'
+    Write-Host '  1  Scan (changes nothing)'
+    Write-Host '  2  Back up all hidden g*.exe originals into a zip'
+    Write-Host '  3  Remove all infected files'
+    Write-Host '  4  Restore programs from a backup zip'
+    Write-Host '  5  Do all four steps, in this order'
     Write-Host '  Q  Quit'
     Write-Host ''
-    do { $c = (Read-Host 'Choose').Trim() } until ($c -match '^[1234qQ]$')
+    do { $c = (Read-Host 'Choose').Trim() } until ($c -match '^[12345qQ]$')
     if ($c -match 'q') { exit 0 }
-    $Mode = @{ '1' = 'Scan'; '2' = 'Clean'; '3' = 'Restore'; '4' = 'Backup' }[$c]
+    $Mode = @{ '1' = 'Scan'; '2' = 'Backup'; '3' = 'Remove'; '4' = 'Restore'; '5' = 'Clean' }[$c]
     if ($Mode -ne 'Restore' -and -not $Path) {
         $p = (Read-Host "Folder or drive to scan (press Enter for all drives: $((Get-ScanRoots) -join ' '))").Trim().Trim('"')
         if ($p) { $Path = @($p) }
@@ -783,7 +879,7 @@ try {
             Show-Scan $scan
             if (@(Select-Kind $scan 'Infected', 'VirusFile', 'Likely', 'LikelyVirusFile', 'Orphan').Count + $scan.Startup.Count) { $code = 1 }
         } elseif ($Mode -eq 'Backup') { Invoke-Backup $roots }
-        else { Invoke-Clean $roots }
+        else { Invoke-Clean $roots -RemoveOnly:($Mode -eq 'Remove') }
     }
     if ($script:Remaining) { $code = 1 }
     if ($script:Failed) { $code = 2 }
